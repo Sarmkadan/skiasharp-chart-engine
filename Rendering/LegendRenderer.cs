@@ -49,11 +49,26 @@ public class LegendRenderer
     /// <param name="chart">The chart containing series information</param>
     /// <param name="bounds">The chart bounds</param>
     /// <param name="corner">The corner to position the legend (TopLeft, TopRight, BottomLeft, BottomRight)</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="canvas"/>, <paramref name="chart"/> or <c>chart.Series</c> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <c>chart.Series</c> contains a null entry.</exception>
     public void Render(SKCanvas canvas, Chart chart, SKRect bounds, LegendCorner corner = LegendCorner.TopRight)
     {
+        // Argument validation runs outside the try block so that caller errors are not swallowed by the catch below.
+        ArgumentNullException.ThrowIfNull(canvas);
+        ArgumentNullException.ThrowIfNull(chart);
+        ArgumentNullException.ThrowIfNull(chart.Series);
+
+        for (int i = 0; i < chart.Series.Count; i++)
+        {
+            if (chart.Series[i] == null)
+            {
+                throw new ArgumentException($"Series at index {i} is null.", nameof(chart));
+            }
+        }
+
         try
         {
-            if (canvas == null || chart == null || chart.Series == null || chart.Series.Count == 0)
+            if (chart.Series.Count == 0)
             {
                 _logger.LogDebug("No series to render legend for");
                 return;

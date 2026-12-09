@@ -39,9 +39,11 @@ public class LegendLayout
     /// </summary>
     /// <param name="seriesNames">Names of the series to display.</param>
     /// <returns>The required width and height.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="seriesNames"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when any name is null, empty or whitespace.</exception>
     public SKSize MeasureHorizontal(IReadOnlyList<string> seriesNames)
     {
-        ArgumentNullException.ThrowIfNull(seriesNames);
+        ValidateSeriesNames(seriesNames);
 
         using var paint = new SKPaint { TextSize = DefaultFontSize, IsAntialias = true };
         float totalWidth = 0;
@@ -60,10 +62,12 @@ public class LegendLayout
     /// <param name="seriesNames">Series names.</param>
     /// <param name="origin">Top-left corner of the legend area.</param>
     /// <returns>List of (label, swatch rect, text position) tuples.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="seriesNames"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when any name is null, empty or whitespace.</exception>
     public List<(string Label, SKRect SwatchRect, SKPoint TextOrigin)> ComputeVerticalLayout(
         IReadOnlyList<string> seriesNames, SKPoint origin)
     {
-        ArgumentNullException.ThrowIfNull(seriesNames);
+        ValidateSeriesNames(seriesNames);
 
         var items = new List<(string, SKRect, SKPoint)>();
         float y = origin.Y;
@@ -88,12 +92,16 @@ public class LegendLayout
     /// <param name="origin">Top-left corner.</param>
     /// <param name="maxWidth">Maximum width before wrapping.</param>
     /// <returns>List of positioned items with row information.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="seriesNames"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when any name is null, empty or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="maxWidth"/> is zero, negative or NaN.</exception>
     public List<(string Label, SKRect SwatchRect, SKPoint TextOrigin, int Row)> ComputeWrappedLayout(
         IReadOnlyList<string> seriesNames, SKPoint origin, float maxWidth)
     {
-        ArgumentNullException.ThrowIfNull(seriesNames);
-        if (maxWidth <= 0)
-            throw new ArgumentOutOfRangeException(nameof(maxWidth));
+        ValidateSeriesNames(seriesNames);
+        // Written as a negated comparison so that NaN is rejected as well.
+        if (!(maxWidth > 0))
+            throw new ArgumentOutOfRangeException(nameof(maxWidth), maxWidth, "Maximum width must be greater than zero.");
 
         using var paint = new SKPaint { TextSize = DefaultFontSize, IsAntialias = true };
         var items = new List<(string, SKRect, SKPoint, int)>();
@@ -135,5 +143,18 @@ public class LegendLayout
         var layout = ComputeWrappedLayout(seriesNames, SKPoint.Empty, availableWidth);
         int rows = layout.Count > 0 ? layout.Max(i => i.Row) + 1 : 0;
         return rows * (SwatchSize + ItemPadding) + ItemPadding;
+    }
+
+    private static void ValidateSeriesNames(IReadOnlyList<string> seriesNames)
+    {
+        ArgumentNullException.ThrowIfNull(seriesNames);
+
+        for (int i = 0; i < seriesNames.Count; i++)
+        {
+            if (seriesNames[i] == null)
+                throw new ArgumentException($"Series name at index {i} is null.", nameof(seriesNames));
+            if (string.IsNullOrWhiteSpace(seriesNames[i]))
+                throw new ArgumentException($"Series name at index {i} is empty or whitespace.", nameof(seriesNames));
+        }
     }
 }
