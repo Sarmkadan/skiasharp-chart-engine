@@ -55,10 +55,27 @@ public class RenderResultCache : IDisposable
                 var data = result.ImageData ?? Array.Empty<byte>();
                 var size = data.Length;
 
-                // Check if adding this would exceed cache size
-                if (_currentSizeBytes + size > _maxCacheSizeBytes)
+                // Release the entry being replaced so its bytes are not counted twice
+                if (_cache.TryGetValue(cacheKey, out var previous))
                 {
+                    _cache.Remove(cacheKey);
+                    _currentSizeBytes -= previous.Size;
+                }
+
+                // An entry that can never fit must not be cached
+                if (size > _maxCacheSizeBytes)
+                {
+                    _logger.LogWarning("Render result not cached: {CacheKey}, Size: {Size}KB exceeds cache limit", cacheKey, size / 1024);
+                    return;
+                }
+
+                // Evict until the new entry fits
+                while (_currentSizeBytes + size > _maxCacheSizeBytes && _cache.Count > 0)
+                {
+                    var countBefore = _cache.Count;
                     _evictLRU();
+                    if (_cache.Count == countBefore)
+                        break;
                 }
 
                 _cache[cacheKey] = new CachedRenderResult

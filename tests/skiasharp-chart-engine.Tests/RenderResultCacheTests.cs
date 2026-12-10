@@ -215,6 +215,95 @@ public class RenderResultCacheTests
         _loggerMock.Object.LogInformation("Finished test {TestName}", nameof(Cache_ReplacesExistingEntry));
     }
 
+    /// <summary>
+    /// Tests that overwriting an existing key does not count its previous size twice.
+    /// Verifies that the reported total size equals the size of a single stored entry.
+    /// </summary>
+    [Fact]
+    public void Cache_OverwritingKey_KeepsSizeOfSingleEntry()
+    {
+        _loggerMock.Object.LogInformation("Starting test {TestName}", nameof(Cache_OverwritingKey_KeepsSizeOfSingleEntry));
+
+        // Arrange
+        using var cache = new RenderResultCache(_loggerMock.Object, TestMaxCacheSize);
+        cache.Cache("key", CreateTestResult("id1", 3000));
+        var sizeAfterFirstInsert = cache.GetStatistics().TotalSize;
+
+        // Act
+        cache.Cache("key", CreateTestResult("id2", 3000));
+        cache.Cache("key", CreateTestResult("id3", 3000));
+        var stats = cache.GetStatistics();
+
+        // Assert
+        stats.TotalEntries.Should().Be(1);
+        stats.TotalSize.Should().Be(sizeAfterFirstInsert);
+
+        _loggerMock.Object.LogInformation("Finished test {TestName}", nameof(Cache_OverwritingKey_KeepsSizeOfSingleEntry));
+    }
+
+    /// <summary>
+    /// Tests that inserting a large entry evicts as many least recently used entries as needed to fit.
+    /// Verifies that the cache stays within its limit and keeps the most recently cached small entries.
+    /// </summary>
+    [Fact]
+    public void Cache_LargeEntry_EvictsSeveralSmallEntries()
+    {
+        _loggerMock.Object.LogInformation("Starting test {TestName}", nameof(Cache_LargeEntry_EvictsSeveralSmallEntries));
+
+        // Arrange - five 1000-byte entries fill a 5000-byte cache
+        const long maxSize = 5000;
+        using var cache = new RenderResultCache(_loggerMock.Object, maxSize);
+        for (int i = 1; i <= 5; i++)
+        {
+            cache.Cache($"small{i}", CreateTestResult($"small{i}", 1000));
+            Thread.Sleep(5); // distinct timestamps so LRU order is deterministic
+        }
+
+        // Act - a 3000-byte entry needs three small entries removed
+        cache.Cache("large", CreateTestResult("large", 3000));
+
+        // Assert
+        cache.Get("small1").Should().BeNull();
+        cache.Get("small2").Should().BeNull();
+        cache.Get("small3").Should().BeNull();
+        cache.Get("small4").Should().NotBeNull();
+        cache.Get("small5").Should().NotBeNull();
+        cache.Get("large").Should().NotBeNull();
+
+        var stats = cache.GetStatistics();
+        stats.TotalSize.Should().BeLessOrEqualTo(maxSize);
+
+        _loggerMock.Object.LogInformation("Finished test {TestName}", nameof(Cache_LargeEntry_EvictsSeveralSmallEntries));
+    }
+
+    /// <summary>
+    /// Tests that an entry larger than the whole cache is not stored and does not evict existing entries.
+    /// Verifies that the cache size limit is never exceeded.
+    /// </summary>
+    [Fact]
+    public void Cache_EntryLargerThanMax_IsNotCached()
+    {
+        _loggerMock.Object.LogInformation("Starting test {TestName}", nameof(Cache_EntryLargerThanMax_IsNotCached));
+
+        // Arrange
+        const long maxSize = 5000;
+        using var cache = new RenderResultCache(_loggerMock.Object, maxSize);
+        cache.Cache("existing", CreateTestResult("existing", 1000));
+
+        // Act
+        cache.Cache("oversized", CreateTestResult("oversized", 6000));
+
+        // Assert
+        cache.Get("oversized").Should().BeNull();
+        cache.Get("existing").Should().NotBeNull();
+
+        var stats = cache.GetStatistics();
+        stats.TotalEntries.Should().Be(1);
+        stats.TotalSize.Should().BeLessOrEqualTo(maxSize);
+
+        _loggerMock.Object.LogInformation("Finished test {TestName}", nameof(Cache_EntryLargerThanMax_IsNotCached));
+    }
+
     // ---------------------------------------------------------------
     // Get tests
     // ---------------------------------------------------------------
