@@ -71,25 +71,20 @@ public class DistributedCacheService : IDisposable
                 SizeInBytes = sizeInBytes
             };
 
-            // Check if we need to evict entries
-            EnsureCapacity(sizeInBytes);
-
-            _cache.AddOrUpdate(key, entry, (k, old) =>
-            {
-                // Reduce size by old entry
-                lock (_sizeLock)
-                {
-                    _currentSizeBytes -= old.SizeInBytes ?? 0;
-                }
-                return entry;
-            });
-
+            // Dictionary swap and size accounting must happen atomically under the same lock,
+            // otherwise concurrent Set/Remove calls on the same key can double-count or drift.
             lock (_sizeLock)
             {
-                _currentSizeBytes += sizeInBytes;
-            }
+                // Check if we need to evict entries
+                EnsureCapacity(sizeInBytes);
 
-            UpdateMetadata(key, entry);
+                // Read the replaced entry after eviction: if it was evicted, its bytes are already released
+                _cache.TryGetValue(key, out var replaced);
+                _cache[key] = entry;
+                _currentSizeBytes += sizeInBytes - (replaced?.SizeInBytes ?? 0);
+
+                UpdateMetadata(key, entry);
+            }
 
             _logger.LogDebug("Cache SET: {Key} ({Size} bytes)", key, sizeInBytes);
         }
@@ -156,15 +151,15 @@ public class DistributedCacheService : IDisposable
 
         try
         {
-            if (_cache.TryRemove(key, out var entry))
+            lock (_sizeLock)
             {
-                lock (_sizeLock)
+                if (_cache.TryRemove(key, out var entry))
                 {
                     _currentSizeBytes -= entry.SizeInBytes ?? 0;
-                }
 
-                _metadata.TryRemove(key, out _);
-                _logger.LogDebug("Cache REMOVE: {Key}", key);
+                    _metadata.TryRemove(key, out _);
+                    _logger.LogDebug("Cache REMOVE: {Key}", key);
+                }
             }
         }
         catch (Exception ex)
@@ -198,10 +193,10 @@ public class DistributedCacheService : IDisposable
     /// </summary>
     public void Clear()
     {
-        _cache.Clear();
-        _metadata.Clear();
         lock (_sizeLock)
         {
+            _cache.Clear();
+            _metadata.Clear();
             _currentSizeBytes = 0;
         }
         _logger.LogInformation("Cache cleared");
