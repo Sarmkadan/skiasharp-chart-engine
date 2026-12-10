@@ -4,8 +4,9 @@
 // =============================================================================
 
 using System;
-using System.Collections.Concurrent;
+using System.Linq;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 
@@ -18,16 +19,17 @@ namespace SkiaSharpChartEngine.Workers;
 public class ChartProcessingWorker : IDisposable
 {
     private readonly ILogger<ChartProcessingWorker> _logger;
-    private readonly BlockingCollection<ChartProcessingJob> _jobQueue;
+    private readonly Channel<ChartProcessingJob> _jobChannel;
     private readonly CancellationTokenSource _cancellationTokenSource;
     private readonly Task _workerTask;
     private readonly int _concurrencyLevel;
+    private int _pendingJobs;
 
     public ChartProcessingWorker(ILogger<ChartProcessingWorker> logger, int concurrencyLevel = 4)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _concurrencyLevel = Math.Max(1, concurrencyLevel);
-        _jobQueue = new BlockingCollection<ChartProcessingJob>();
+        _jobChannel = Channel.CreateUnbounded<ChartProcessingJob>();
         _cancellationTokenSource = new CancellationTokenSource();
         _workerTask = StartWorkerAsync(_cancellationTokenSource.Token);
 
@@ -44,25 +46,42 @@ public class ChartProcessingWorker : IDisposable
             throw new ArgumentNullException(nameof(job));
 
         job.JobId ??= Guid.NewGuid().ToString();
-        _jobQueue.Add(job);
+
+        Interlocked.Increment(ref _pendingJobs);
+        if (!_jobChannel.Writer.TryWrite(job))
+        {
+            Interlocked.Decrement(ref _pendingJobs);
+            throw new InvalidOperationException("The chart processing worker is no longer accepting jobs.");
+        }
 
         _logger.LogDebug("Chart processing job enqueued: {JobId}", job.JobId);
         return job.JobId;
     }
 
     /// <summary>
-    /// Starts processing jobs from the queue
+    /// Starts one consumer loop per concurrency slot; the returned task completes when all of them exit
     /// </summary>
-    private async Task StartWorkerAsync(CancellationToken cancellationToken)
+    private Task StartWorkerAsync(CancellationToken cancellationToken)
+    {
+        var consumers = Enumerable.Range(0, _concurrencyLevel)
+            .Select(_ => ConsumeJobsAsync(cancellationToken))
+            .ToArray();
+
+        return Task.WhenAll(consumers);
+    }
+
+    /// <summary>
+    /// Reads jobs from the channel until it is completed or the token is cancelled
+    /// </summary>
+    private async Task ConsumeJobsAsync(CancellationToken cancellationToken)
     {
         try
         {
-            while (!cancellationToken.IsCancellationRequested)
+            await foreach (var job in _jobChannel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
-                if (_jobQueue.TryTake(out var job, 1000, cancellationToken))
-                {
-                    await ProcessJobAsync(job, cancellationToken);
-                }
+                Interlocked.Decrement(ref _pendingJobs);
+                cancellationToken.ThrowIfCancellationRequested();
+                await ProcessJobAsync(job, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -99,13 +118,12 @@ public class ChartProcessingWorker : IDisposable
 
             _logger.LogInformation("Chart job {JobId} completed in {Duration}ms",
                 job.JobId, (DateTime.UtcNow - startTime).TotalMilliseconds);
-
-            job.OnComplete?.Invoke(job);
         }
         catch (OperationCanceledException)
         {
             job.Status = JobStatus.Cancelled;
             _logger.LogWarning("Chart job {JobId} was cancelled", job.JobId);
+            return;
         }
         catch (Exception ex)
         {
@@ -114,7 +132,25 @@ public class ChartProcessingWorker : IDisposable
             job.CompletedAt = DateTime.UtcNow;
 
             _logger.LogError(ex, "Error processing chart job {JobId}", job.JobId);
-            job.OnError?.Invoke(job, ex);
+            try
+            {
+                job.OnError?.Invoke(job, ex);
+            }
+            catch (Exception callbackEx)
+            {
+                _logger.LogError(callbackEx, "OnError callback failed for chart job {JobId}", job.JobId);
+            }
+            return;
+        }
+
+        // Runs after Status is final, so a throwing callback cannot turn a Completed job into Failed.
+        try
+        {
+            job.OnComplete?.Invoke(job);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "OnComplete callback failed for chart job {JobId}", job.JobId);
         }
     }
 
@@ -125,7 +161,7 @@ public class ChartProcessingWorker : IDisposable
     {
         return new WorkerStatistics
         {
-            PendingJobs = _jobQueue.Count,
+            PendingJobs = Volatile.Read(ref _pendingJobs),
             ConcurrencyLevel = _concurrencyLevel,
             IsRunning = !_cancellationTokenSource.Token.IsCancellationRequested
         };
@@ -137,7 +173,7 @@ public class ChartProcessingWorker : IDisposable
     public async Task StopAsync()
     {
         _logger.LogInformation("Stopping chart processing worker...");
-        _jobQueue.CompleteAdding();
+        _jobChannel.Writer.TryComplete();
 
         try
         {
@@ -152,7 +188,7 @@ public class ChartProcessingWorker : IDisposable
     public void Dispose()
     {
         _cancellationTokenSource?.Cancel();
-        _jobQueue?.Dispose();
+        _jobChannel.Writer.TryComplete();
         _cancellationTokenSource?.Dispose();
     }
 }

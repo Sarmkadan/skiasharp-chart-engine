@@ -25,4 +25,9 @@
     <Compile Include="../../Serializers/CsvDataSerializer.cs" Link="Serializers/CsvDataSerializer.cs" />
   </ItemGroup>
 
+  <!-- Workers/ is excluded from the library build; compile ChartProcessingWorker into the test assembly only -->
+  <ItemGroup>
+    <Compile Include="../../Workers/ChartProcessingWorker.cs" Link="Workers/ChartProcessingWorker.cs" />
+  </ItemGroup>
+
 </Project>
