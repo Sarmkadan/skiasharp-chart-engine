@@ -190,6 +190,7 @@ public class ExportController
         RenderChartRequest request,
         CancellationToken cancellationToken = default)
     {
+        string? svgPath = null;
         try
         {
             if (!request.IsValid(out var validationError))
@@ -199,13 +200,19 @@ public class ExportController
             if (chart == null)
                 return ApiResponse<string>.NotFound($"Chart {request.ChartId} not found");
 
-            // Use the ChartEngine's ExportChartAsync with SVG format to generate SVG content
+            // Each request gets its own GUID-named file in the temp directory so concurrent
+            // requests for the same chart cannot read or overwrite each other's output.
             var svgExportOptions = new ExportOptions(
-                request.ChartId ?? "chart",
+                Guid.NewGuid().ToString("N"),
                 ExportFormat.SVG,
                 request.Dpi > 0 ? request.Dpi : 96,
                 1.0f
-            );
+            )
+            {
+                OutputDirectory = Path.GetTempPath()
+            };
+
+            svgPath = svgExportOptions.GetFullPath();
 
             var svgResult = await _chartEngine.ExportChartAsync(chart, svgExportOptions, cancellationToken);
             if (!svgResult.IsSuccess || svgResult.OutputPath == null)
@@ -220,7 +227,27 @@ public class ExportController
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error exporting chart {ChartId} as SVG", request.ChartId);
-            return ApiResponse<string>.InternalError(ex.Message);
+            return ApiResponse<string>.InternalError("SVG export failed");
+        }
+        finally
+        {
+            DeleteTempSvg(svgPath);
+        }
+    }
+
+    private void DeleteTempSvg(string? path)
+    {
+        if (path == null)
+            return;
+
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Failed to delete temporary SVG file {Path}", path);
         }
     }
 
