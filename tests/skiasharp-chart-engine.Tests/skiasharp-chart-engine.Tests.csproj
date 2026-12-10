@@ -30,4 +30,9 @@
     <Compile Include="../../Workers/ChartProcessingWorker.cs" Link="Workers/ChartProcessingWorker.cs" />
   </ItemGroup>
 
+  <!-- Middleware/ is excluded from the library build; compile RateLimitingMiddleware into the test assembly only -->
+  <ItemGroup>
+    <Compile Include="../../Middleware/RateLimitingMiddleware.cs" Link="Middleware/RateLimitingMiddleware.cs" />
+  </ItemGroup>
+
 </Project>

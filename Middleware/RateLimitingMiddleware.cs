@@ -17,21 +17,23 @@ namespace SkiaSharpChartEngine.Middleware;
 /// Token bucket based rate limiting middleware
 /// Prevents abuse by limiting requests per client
 /// </summary>
-public class RateLimitingMiddleware
+public class RateLimitingMiddleware : IDisposable
 {
     private readonly ILogger<RateLimitingMiddleware> _logger;
     private readonly RateLimitPolicy _policy;
+    private readonly TimeProvider _timeProvider;
     private readonly ConcurrentDictionary<string, TokenBucket> _buckets;
     private readonly Timer _cleanupTimer;
 
-    public RateLimitingMiddleware(ILogger<RateLimitingMiddleware> logger, RateLimitPolicy? policy = null)
+    public RateLimitingMiddleware(ILogger<RateLimitingMiddleware> logger, RateLimitPolicy? policy = null, TimeProvider? timeProvider = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _policy = policy ?? new RateLimitPolicy();
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _buckets = new ConcurrentDictionary<string, TokenBucket>();
 
         // Cleanup expired buckets every 5 minutes
-        _cleanupTimer = new Timer(CleanupExpiredBuckets, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
+        _cleanupTimer = new Timer(_ => CleanupExpiredBuckets(), null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
     }
 
     /// <summary>
@@ -49,7 +51,7 @@ public class RateLimitingMiddleware
 
         try
         {
-            var bucket = _buckets.GetOrAdd(clientIdentifier, _ => new TokenBucket(_policy));
+            var bucket = _buckets.GetOrAdd(clientIdentifier, _ => new TokenBucket(_policy, _timeProvider));
 
             if (bucket.TryConsumeToken(out var info))
             {
@@ -96,24 +98,28 @@ public class RateLimitingMiddleware
         _logger.LogInformation("Rate limit reset for client {ClientId}", clientIdentifier);
     }
 
-    private void CleanupExpiredBuckets(object? state)
+    internal void CleanupExpiredBuckets()
     {
         try
         {
-            var now = DateTime.UtcNow;
-            var expiredKeys = _buckets
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            var expired = _buckets
                 .Where(kvp => kvp.Value.IsExpired(now))
-                .Select(kvp => kvp.Key)
                 .ToList();
 
-            foreach (var key in expiredKeys)
+            var removed = 0;
+            foreach (var kvp in expired)
             {
-                _buckets.TryRemove(key, out _);
+                // Removes only this exact bucket instance: if the client has since been given a new one, it stays.
+                if (_buckets.TryRemove(kvp))
+                {
+                    removed++;
+                }
             }
 
-            if (expiredKeys.Count > 0)
+            if (removed > 0)
             {
-                _logger.LogDebug("Cleaned up {Count} expired rate limit buckets", expiredKeys.Count);
+                _logger.LogDebug("Cleaned up {Count} expired rate limit buckets", removed);
             }
         }
         catch (Exception ex)
@@ -146,15 +152,19 @@ public class RateLimitingMiddleware
 internal class TokenBucket
 {
     private readonly RateLimitPolicy _policy;
+    private readonly TimeProvider _timeProvider;
     private long _availableTokens;
     private DateTime _lastRefillTime;
+    private DateTime _lastAccessTime;
     private readonly object _lock = new();
 
-    public TokenBucket(RateLimitPolicy policy)
+    public TokenBucket(RateLimitPolicy policy, TimeProvider timeProvider)
     {
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _availableTokens = policy.MaxTokens;
-        _lastRefillTime = DateTime.UtcNow;
+        _lastRefillTime = _timeProvider.GetUtcNow().UtcDateTime;
+        _lastAccessTime = _lastRefillTime;
     }
 
     /// <summary>
@@ -164,7 +174,9 @@ internal class TokenBucket
     {
         lock (_lock)
         {
-            RefillTokens();
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            RefillTokens(now);
+            _lastAccessTime = now;
 
             info = new RateLimitInfo
             {
@@ -191,7 +203,7 @@ internal class TokenBucket
     {
         lock (_lock)
         {
-            RefillTokens();
+            RefillTokens(_timeProvider.GetUtcNow().UtcDateTime);
 
             return new RateLimitInfo
             {
@@ -207,12 +219,14 @@ internal class TokenBucket
     /// </summary>
     public bool IsExpired(DateTime now)
     {
-        return (now - _lastRefillTime).TotalMinutes > 60;
+        lock (_lock)
+        {
+            return (now - _lastAccessTime).TotalMinutes > 60;
+        }
     }
 
-    private void RefillTokens()
+    private void RefillTokens(DateTime now)
     {
-        var now = DateTime.UtcNow;
         var elapsed = (now - _lastRefillTime).TotalSeconds;
 
         if (elapsed >= _policy.RefillIntervalSeconds)
