@@ -142,7 +142,7 @@ public class HeatmapRenderer : IChartRenderer
                     paint.TextSize = CellLabelTextSize;
                     paint.Color = SKColors.Black;
 
-                    var value = dataPoint.Value.ToString("F1");
+                    var value = dataPoint.Value.ToString("F1", chart.Configuration.FormatCulture);
                     var textWidth = paint.MeasureText(value);
                     var textX = cellX + (cellWidth - textWidth) / 2;
                     var textY = cellY + cellHeight / 2 + CellLabelBaselineOffset;

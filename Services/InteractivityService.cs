@@ -3,6 +3,7 @@
 // CTO & Software Architect
 // =============================================================================
 
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using SkiaSharp;
 using SkiaSharpChartEngine.Constants;
@@ -157,7 +158,7 @@ public sealed class InteractivityService : IInteractivityService
 
         if (best.IsHit)
         {
-            best.TooltipText = FormatTooltip(best, opts);
+            best.TooltipText = _formatTooltip(best, opts, chart.Configuration.FormatCulture);
             _logger.LogDebug(
                 "Hit-test matched series '{Series}' at ({X}, {Y}), dist={Dist:F1}px",
                 best.Series!.Name, best.DataPoint!.X, best.DataPoint.Y, best.DistancePx);
@@ -300,6 +301,9 @@ public sealed class InteractivityService : IInteractivityService
 
     /// <inheritdoc />
     public string FormatTooltip(TooltipHitResult hit, TooltipOptions? options = null)
+        => _formatTooltip(hit, options, CultureInfo.InvariantCulture);
+
+    private static string _formatTooltip(TooltipHitResult hit, TooltipOptions? options, CultureInfo culture)
     {
         if (hit?.IsHit != true || hit.DataPoint == null) return string.Empty;
 
@@ -307,14 +311,14 @@ public sealed class InteractivityService : IInteractivityService
         if (!string.IsNullOrWhiteSpace(template))
         {
             return template
-                .Replace("{x}",      hit.DataPoint.X.ToString("G6"))
-                .Replace("{y}",      hit.DataPoint.Y.ToString("G6"))
+                .Replace("{x}",      hit.DataPoint.X.ToString("G6", culture))
+                .Replace("{y}",      hit.DataPoint.Y.ToString("G6", culture))
                 .Replace("{label}",  hit.DataPoint.Label  ?? string.Empty)
                 .Replace("{series}", hit.Series?.Name     ?? string.Empty);
         }
 
         var label  = string.IsNullOrWhiteSpace(hit.DataPoint.Label) ? string.Empty : $" — {hit.DataPoint.Label}";
-        return $"{hit.Series?.Name ?? "Series"}{label}\nX: {hit.DataPoint.X:G6}\nY: {hit.DataPoint.Y:G6}";
+        return $"{hit.Series?.Name ?? "Series"}{label}\nX: {hit.DataPoint.X.ToString("G6", culture)}\nY: {hit.DataPoint.Y.ToString("G6", culture)}";
     }
 
     private static (double minX, double maxX, double minY, double maxY) _getFullDataBounds(Chart chart)

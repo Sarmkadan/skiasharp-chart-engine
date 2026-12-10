@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using Microsoft.Extensions.Logging;
 using SkiaSharp;
@@ -125,7 +126,7 @@ public class BubbleChartRenderer : IChartRenderer
             }
 
             // Render axes
-            _renderAxes(canvas, chartBounds, minValue, maxValue);
+            _renderAxes(canvas, chartBounds, minValue, maxValue, chart.Configuration.FormatCulture);
 
             _logger.LogDebug("Bubble chart rendered: {SeriesCount} series", chart.Series.Count);
         }
@@ -177,7 +178,7 @@ public class BubbleChartRenderer : IChartRenderer
         }
     }
 
-    private void _renderAxes(SKCanvas canvas, SKRect bounds, double minValue, double maxValue)
+    private void _renderAxes(SKCanvas canvas, SKRect bounds, double minValue, double maxValue, CultureInfo culture)
     {
         using var axisPaint = new SKPaint
         {
@@ -202,7 +203,7 @@ public class BubbleChartRenderer : IChartRenderer
         {
             var value = minValue + (maxValue - minValue) * i / 5;
             var y = bounds.Bottom - (float)(i / 5.0 * bounds.Height);
-            canvas.DrawText(value.ToString("F0"), bounds.Left - 35, y + 3, textPaint);
+            canvas.DrawText(value.ToString("F0", culture), bounds.Left - 35, y + 3, textPaint);
         }
     }
 

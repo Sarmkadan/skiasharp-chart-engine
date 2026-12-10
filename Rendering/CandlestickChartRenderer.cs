@@ -4,6 +4,7 @@
 // =============================================================================
 
 using System;
+using System.Globalization;
 using System.Linq;
 using Microsoft.Extensions.Logging;
 using SkiaSharp;
@@ -149,7 +150,7 @@ public class CandlestickChartRenderer : IChartRenderer
             _renderCandlesticks(canvas, chart, chartBounds, minValue, maxValue);
 
             // Render axes
-            _renderAxes(canvas, chartBounds, minValue, maxValue);
+            _renderAxes(canvas, chartBounds, minValue, maxValue, chart.Configuration.FormatCulture);
 
             _logger.LogDebug("Candlestick chart rendered: {SeriesCount} series", chart.Series.Count);
         }
@@ -287,7 +288,7 @@ public class CandlestickChartRenderer : IChartRenderer
         }
     }
 
-    private void _renderAxes(SKCanvas canvas, SKRect bounds, double minValue, double maxValue)
+    private void _renderAxes(SKCanvas canvas, SKRect bounds, double minValue, double maxValue, CultureInfo culture)
     {
         var axisPaint = new SKPaint
         {
@@ -316,7 +317,7 @@ public class CandlestickChartRenderer : IChartRenderer
         {
             var value = minValue + (maxValue - minValue) * i / AxisLabelIntervals;
             var y = bounds.Bottom - (float)(i / (double)AxisLabelIntervals * bounds.Height);
-            var labelText = value.ToString("F0");
+            var labelText = value.ToString("F0", culture);
             var textWidth = textPaint.MeasureText(labelText);
             canvas.DrawText(labelText, bounds.Left - textWidth - AxisLabelGap, y + AxisLabelBaselineOffset, textPaint);
         }

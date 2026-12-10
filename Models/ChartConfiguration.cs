@@ -5,6 +5,7 @@
 
 using System;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using SkiaSharpChartEngine.Constants;
 
 namespace SkiaSharpChartEngine.Models;
@@ -111,6 +112,19 @@ public class ChartConfiguration
     /// </summary>
     public HeatmapColorScale HeatmapColorScale { get; set; } = HeatmapColorScale.Linear;
 
+    private CultureInfo _formatCulture = CultureInfo.InvariantCulture;
+
+    /// <summary>
+    /// Gets or sets the culture used to format numeric labels and tooltip values in the rendered output.
+    /// Defaults to <see cref="CultureInfo.InvariantCulture"/>, so the image does not depend on the host locale.
+    /// Setting <c>null</c> throws <see cref="ArgumentNullException"/>.
+    /// </summary>
+    public CultureInfo FormatCulture
+    {
+        get => _formatCulture;
+        set => _formatCulture = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
     public Dictionary<string, object>? CustomSettings { get; set; }
 
     public void Validate()
@@ -163,6 +177,7 @@ public class ChartConfiguration
             ExportQuality = ExportQuality,
             AntiAlias = AntiAlias,
             HeatmapColorScale = HeatmapColorScale,
+            FormatCulture = FormatCulture,
             CustomSettings = CustomSettings != null ? new Dictionary<string, object>(CustomSettings) : null
         };
     }

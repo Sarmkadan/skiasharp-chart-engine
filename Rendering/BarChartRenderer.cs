@@ -4,6 +4,7 @@
 // =============================================================================
 
 using System;
+using System.Globalization;
 using System.Linq;
 using Microsoft.Extensions.Logging;
 using SkiaSharp;
@@ -114,7 +115,7 @@ public class BarChartRenderer : IChartRenderer
             _renderBars(canvas, chart, chartBounds, minValue, maxValue);
 
             // Render axes
-            _renderAxes(canvas, chartBounds, minValue, maxValue);
+            _renderAxes(canvas, chartBounds, minValue, maxValue, chart.Configuration.FormatCulture);
 
             // Render legend if series have names
             if (chart.Series.Any(s => !string.IsNullOrWhiteSpace(s.Name)))
@@ -222,7 +223,7 @@ public class BarChartRenderer : IChartRenderer
 
                     // Draw value label on top of each segment
                     var labelPaint = new SKPaint { TextSize = ValueLabelFontSize, Color = SKColors.Black };
-                    var labelText = dataPoint.Value.ToString("F1");
+                    var labelText = dataPoint.Value.ToString("F1", chart.Configuration.FormatCulture);
                     var textWidth = labelPaint.MeasureText(labelText);
                     canvas.DrawText(labelText,
                         barX + (barWidth - textWidth) / ValueLabelCenterDivisor,
@@ -257,7 +258,7 @@ public class BarChartRenderer : IChartRenderer
 
                     // Draw value label
                     var labelPaint = new SKPaint { TextSize = ValueLabelFontSize, Color = SKColors.Black };
-                    var labelText = dataPoint.Value.ToString("F1");
+                    var labelText = dataPoint.Value.ToString("F1", chart.Configuration.FormatCulture);
                     var textWidth = labelPaint.MeasureText(labelText);
                     canvas.DrawText(labelText, barX + (barWidth - textWidth) / ValueLabelCenterDivisor, barY - ValueLabelTopOffset, labelPaint);
                 }
@@ -265,7 +266,7 @@ public class BarChartRenderer : IChartRenderer
         }
     }
 
-    private void _renderAxes(SKCanvas canvas, SKRect bounds, double minValue, double maxValue)
+    private void _renderAxes(SKCanvas canvas, SKRect bounds, double minValue, double maxValue, CultureInfo culture)
     {
         var axisPaint = new SKPaint
         {
@@ -286,7 +287,7 @@ public class BarChartRenderer : IChartRenderer
         {
             var value = minValue + (maxValue - minValue) * i / AxisIntervalCount;
             var y = bounds.Bottom - (float)(i / (double)AxisIntervalCount * bounds.Height);
-            canvas.DrawText(value.ToString("F0"), bounds.Left - AxisLabelHorizontalOffset, y + AxisLabelVerticalOffset, textPaint);
+            canvas.DrawText(value.ToString("F0", culture), bounds.Left - AxisLabelHorizontalOffset, y + AxisLabelVerticalOffset, textPaint);
         }
     }
 

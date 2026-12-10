@@ -4,6 +4,7 @@
 // =============================================================================
 
 using System;
+using System.Globalization;
 using System.Linq;
 using Microsoft.Extensions.Logging;
 using SkiaSharp;
@@ -107,7 +108,7 @@ public class ScatterPlotRenderer : IChartRenderer
             }
 
             // Render axes
-            _renderAxes(canvas, chartBounds, minValue, maxValue);
+            _renderAxes(canvas, chartBounds, minValue, maxValue, chart.Configuration.FormatCulture);
 
             _logger.LogDebug("Scatter plot rendered: {SeriesCount} series", seriesList.Count);
         }
@@ -117,7 +118,7 @@ public class ScatterPlotRenderer : IChartRenderer
         }
     }
 
-    private void _renderAxes(SKCanvas canvas, SKRect bounds, double minValue, double maxValue)
+    private void _renderAxes(SKCanvas canvas, SKRect bounds, double minValue, double maxValue, CultureInfo culture)
     {
         var axisPaint = new SKPaint
         {
@@ -138,7 +139,7 @@ public class ScatterPlotRenderer : IChartRenderer
         {
             var value = minValue + (maxValue - minValue) * i / YAxisDivisions;
             var y = bounds.Bottom - (float)((double)i / YAxisDivisions * bounds.Height);
-            canvas.DrawText(value.ToString("F0"), bounds.Left - YAxisLabelLeftOffset, y + YAxisLabelBaselineOffset, textPaint);
+            canvas.DrawText(value.ToString("F0", culture), bounds.Left - YAxisLabelLeftOffset, y + YAxisLabelBaselineOffset, textPaint);
         }
     }
 

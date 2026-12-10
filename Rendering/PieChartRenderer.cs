@@ -131,7 +131,7 @@ public class PieChartRenderer : IChartRenderer
                 var labelX = centerX + (float)(Math.Cos(labelRad) * (radius + LabelDistance));
                 var labelY = centerY + (float)(Math.Sin(labelRad) * (radius + LabelDistance));
 
-                var percentage = (dataPoint.Value / total * 100).ToString("F1") + "%";
+                var percentage = (dataPoint.Value / total * 100).ToString("F1", chart.Configuration.FormatCulture) + "%";
                 using var textPaint = new SKPaint { TextSize = 10, Color = SKColors.Black };
                 var textWidth = textPaint.MeasureText(percentage);
                 canvas.DrawText(percentage, labelX - textWidth / 2, labelY + 3, textPaint);

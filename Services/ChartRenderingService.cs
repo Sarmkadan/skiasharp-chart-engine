@@ -502,6 +502,7 @@ public class ChartRenderingService : IChartRenderingService
         hash.Add(config.ShowGrid);
         hash.Add(config.ShowLegend);
         hash.Add(config.ShowAxisLabels);
+        hash.Add(config.FormatCulture.Name);
 
         foreach (var series in chart.Series)
         {

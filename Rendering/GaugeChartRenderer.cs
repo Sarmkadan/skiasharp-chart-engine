@@ -4,6 +4,7 @@
 // =============================================================================
 
 using System;
+using System.Globalization;
 using System.Linq;
 using Microsoft.Extensions.Logging;
 using SkiaSharp;
@@ -154,7 +155,7 @@ public class GaugeChartRenderer : IChartRenderer
             _drawValueLabel(canvas, centerX, centerY, radius, currentValue, minValue, maxValue);
 
             // Draw min/max labels
-            _drawMinMaxLabels(canvas, centerX, centerY, radius, minValue, maxValue);
+            _drawMinMaxLabels(canvas, centerX, centerY, radius, minValue, maxValue, chart.Configuration.FormatCulture);
 
             _logger.LogDebug("Gauge chart rendered: value={Value}, range=[{Min}-{Max}]", currentValue, minValue, maxValue);
         }
@@ -291,7 +292,7 @@ public class GaugeChartRenderer : IChartRenderer
         canvas.DrawText(valueText, textX, textY, textPaint);
     }
 
-    private void _drawMinMaxLabels(SKCanvas canvas, float centerX, float centerY, float radius, double minValue, double maxValue)
+    private void _drawMinMaxLabels(SKCanvas canvas, float centerX, float centerY, float radius, double minValue, double maxValue, CultureInfo culture)
     {
         using var labelPaint = new SKPaint
         {
@@ -301,13 +302,13 @@ public class GaugeChartRenderer : IChartRenderer
         };
 
         // Draw min value at left
-        var minText = minValue.ToString("F0");
+        var minText = minValue.ToString("F0", culture);
         var minBounds = new SKRect();
         labelPaint.MeasureText(minText, ref minBounds);
         canvas.DrawText(minText, centerX - radius - MinMaxLabelGap - minBounds.Width, centerY, labelPaint);
 
         // Draw max value at right
-        var maxText = maxValue.ToString("F0");
+        var maxText = maxValue.ToString("F0", culture);
         var maxBounds = new SKRect();
         labelPaint.MeasureText(maxText, ref maxBounds);
         canvas.DrawText(maxText, centerX + radius + MinMaxLabelGap, centerY, labelPaint);
