@@ -5,6 +5,7 @@
 
 using System.Buffers;
 using System.Collections.Frozen;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using SkiaSharpChartEngine.Models;
@@ -47,7 +48,7 @@ public static class CacheKeyBuilder
         ArgumentException.ThrowIfNullOrEmpty(chartId);
         ArgumentException.ThrowIfNullOrEmpty(format);
 
-        var keyComponents = $"{chartId}_{width}x{height}_{dpi}dpi_{format}";
+        var keyComponents = string.Create(CultureInfo.InvariantCulture, $"{chartId}_{width}x{height}_{dpi}dpi_{format}");
         return $"{RenderKeyPrefix}{HashKey(keyComponents)}";
     }
 
@@ -76,7 +77,7 @@ public static class CacheKeyBuilder
     /// </summary>
     public static string BuildAxisKey(float minValue, float maxValue, int tickCount)
     {
-        var keyComponents = $"axis_{minValue}_{maxValue}_{tickCount}";
+        var keyComponents = string.Create(CultureInfo.InvariantCulture, $"axis_{minValue}_{maxValue}_{tickCount}");
         return HashKey(keyComponents);
     }
 

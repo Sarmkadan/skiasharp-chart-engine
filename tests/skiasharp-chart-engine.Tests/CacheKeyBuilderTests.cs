@@ -4,6 +4,7 @@
 // =============================================================================
 
 using System;
+using System.Globalization;
 using FluentAssertions;
 using SkiaSharpChartEngine.Caching;
 using SkiaSharpChartEngine.Constants;
@@ -86,6 +87,38 @@ public class CacheKeyBuilderTests
             var result = CacheKeyBuilder.BuildConfigurationKey(chartType);
 
             result.Should().Be($"config_{chartType.ToString().ToLowerInvariant()}");
+        }
+    }
+
+    [Fact]
+    public void BuildRenderKey_UnderDeDeAndEnUsCultures_ReturnsSameKey()
+    {
+        var deKey = WithCulture("de-DE", () => CacheKeyBuilder.BuildRenderKey("sales", 800, 600, 96.5f, "png"));
+        var enKey = WithCulture("en-US", () => CacheKeyBuilder.BuildRenderKey("sales", 800, 600, 96.5f, "png"));
+
+        deKey.Should().Be(enKey);
+    }
+
+    [Fact]
+    public void BuildAxisKey_UnderDeDeAndEnUsCultures_ReturnsSameKey()
+    {
+        var deKey = WithCulture("de-DE", () => CacheKeyBuilder.BuildAxisKey(0.5f, 96.5f, 5));
+        var enKey = WithCulture("en-US", () => CacheKeyBuilder.BuildAxisKey(0.5f, 96.5f, 5));
+
+        deKey.Should().Be(enKey);
+    }
+
+    private static T WithCulture<T>(string cultureName, Func<T> func)
+    {
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(cultureName);
+            return func();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
         }
     }
 }
