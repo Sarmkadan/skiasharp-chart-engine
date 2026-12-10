@@ -8,6 +8,7 @@ using System.IO;
 using System.ComponentModel.DataAnnotations;
 using SkiaSharpChartEngine.Constants;
 using SkiaSharpChartEngine.Exceptions;
+using SkiaSharpChartEngine.Utilities;
 
 namespace SkiaSharpChartEngine.Models;
 
@@ -98,6 +99,14 @@ public class ExportOptions
             throw new InvalidOperationException("Invalid export format");
     }
 
+    /// <summary>
+    /// Builds the output file path from <see cref="OutputDirectory"/>, <see cref="Filename"/> and <see cref="Format"/>.
+    /// </summary>
+    /// <returns>The combined path, relative if <see cref="OutputDirectory"/> is relative.</returns>
+    /// <exception cref="ArgumentException">
+    /// Thrown when the file name contains "..", a directory separator, an absolute/rooted form or
+    /// characters invalid in file names, or when the resolved path falls outside the output directory.
+    /// </exception>
     public string GetFullPath()
     {
         var directory = string.IsNullOrWhiteSpace(OutputDirectory) ? Environment.CurrentDirectory : OutputDirectory;
@@ -105,7 +114,26 @@ public class ExportOptions
         var baseName = Filename.EndsWith("." + extension, StringComparison.OrdinalIgnoreCase)
             ? Filename[..^(extension.Length + 1)]
             : Filename;
-        return Path.Combine(directory, $"{baseName}.{extension}");
+
+        ValidateFileNameSegment(baseName);
+
+        var path = Path.Combine(directory, $"{baseName}.{extension}");
+        if (!PathHelper.IsValidPath(path, directory))
+            throw new ArgumentException("Export path must stay inside the output directory", nameof(Filename));
+
+        return path;
+    }
+
+    private static void ValidateFileNameSegment(string baseName)
+    {
+        if (baseName.Contains("..", StringComparison.Ordinal))
+            throw new ArgumentException("Filename must not contain '..'", nameof(Filename));
+
+        if (baseName.IndexOfAny(new[] { '/', '\\' }) >= 0 || Path.IsPathRooted(baseName))
+            throw new ArgumentException("Filename must be a plain name without directory separators or an absolute path", nameof(Filename));
+
+        if (baseName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw new ArgumentException("Filename contains characters that are not allowed in file names", nameof(Filename));
     }
 
     public static string GetFileExtension(ExportFormat format) => format switch
