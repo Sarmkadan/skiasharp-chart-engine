@@ -98,7 +98,7 @@ public class CsvDataSerializer : IDataSerializer
             // Write metadata as comments
             csv.AppendLine($"# Chart: {chart.Title}");
             csv.AppendLine($"# ID: {chart.Id}");
-            csv.AppendLine($"# Type: {chart.ChartType}");
+            csv.AppendLine($"# Type: {chart.Type}");
             csv.AppendLine($"# Generated: {DateTime.UtcNow:O}");
             csv.AppendLine();
 
@@ -172,21 +172,19 @@ public class CsvDataSerializer : IDataSerializer
 
         try
         {
-            var lines = csv.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
-            if (lines.Length < 2)
+            var records = ReadRecords(csv);
+            if (records == null || records.Count < 2)
                 return false;
 
-            var headerCells = lines[0].Split(',');
-            var expectedCellCount = headerCells.Length;
+            var expectedCellCount = records[0].Fields;
 
-            // Check that all rows have the same number of cells
-            for (int i = 1; i < lines.Length; i++)
+            // Check that all non-blank rows have the same number of cells
+            for (int i = 1; i < records.Count; i++)
             {
-                if (string.IsNullOrWhiteSpace(lines[i]))
+                if (records[i].IsBlank)
                     continue;
 
-                var cells = lines[i].Split(',');
-                if (cells.Length != expectedCellCount)
+                if (records[i].Fields != expectedCellCount)
                     return false;
             }
 
@@ -196,6 +194,96 @@ public class CsvDataSerializer : IDataSerializer
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Splits CSV text into records per RFC 4180: quoted fields may contain commas, doubled quotes and line breaks
+    /// </summary>
+    /// <returns>
+    /// One entry per record, including the trailing record after the last line break; null when quoting is malformed
+    /// (unterminated quoted field, quote not at the start of a field, or text after a closing quote)
+    /// </returns>
+    private static List<(int Fields, bool IsBlank)>? ReadRecords(string csv)
+    {
+        var records = new List<(int Fields, bool IsBlank)>();
+        int fields = 1;
+        bool isBlank = true;
+        bool fieldStart = true;
+        bool afterQuotedField = false;
+
+        for (int i = 0; i < csv.Length; i++)
+        {
+            char c = csv[i];
+
+            if (c == '\r' || c == '\n')
+            {
+                if (c == '\r' && i + 1 < csv.Length && csv[i + 1] == '\n')
+                    i++;
+
+                records.Add((fields, isBlank));
+                fields = 1;
+                isBlank = true;
+                fieldStart = true;
+                afterQuotedField = false;
+            }
+            else if (c == ',')
+            {
+                fields++;
+                isBlank = false;
+                fieldStart = true;
+                afterQuotedField = false;
+            }
+            else if (afterQuotedField)
+            {
+                return null;
+            }
+            else if (c == '"')
+            {
+                if (!fieldStart)
+                    return null;
+
+                i = FindClosingQuote(csv, i);
+                if (i < 0)
+                    return null;
+
+                isBlank = false;
+                fieldStart = false;
+                afterQuotedField = true;
+            }
+            else
+            {
+                if (!char.IsWhiteSpace(c))
+                    isBlank = false;
+
+                fieldStart = false;
+            }
+        }
+
+        records.Add((fields, isBlank));
+        return records;
+    }
+
+    /// <summary>
+    /// Finds the quote that closes a quoted field, treating a doubled quote as an escaped quote
+    /// </summary>
+    /// <returns>Index of the closing quote, or -1 when the field is not terminated</returns>
+    private static int FindClosingQuote(string csv, int openQuote)
+    {
+        for (int i = openQuote + 1; i < csv.Length; i++)
+        {
+            if (csv[i] != '"')
+                continue;
+
+            if (i + 1 < csv.Length && csv[i + 1] == '"')
+            {
+                i++;
+                continue;
+            }
+
+            return i;
+        }
+
+        return -1;
     }
 
     /// <summary>

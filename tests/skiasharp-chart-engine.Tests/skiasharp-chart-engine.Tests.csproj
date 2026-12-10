@@ -20,4 +20,9 @@
     <ProjectReference Include="../../skiasharp-chart-engine.csproj" />
   </ItemGroup>
 
+  <!-- Serializers/ is excluded from the library build; compile CsvDataSerializer into the test assembly only -->
+  <ItemGroup>
+    <Compile Include="../../Serializers/CsvDataSerializer.cs" Link="Serializers/CsvDataSerializer.cs" />
+  </ItemGroup>
+
 </Project>
