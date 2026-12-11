@@ -62,6 +62,10 @@ public class ChartRenderingPipeline
     /// <summary>
     /// Executes the complete rendering pipeline
     /// </summary>
+    /// <exception cref="OperationCanceledException">
+    /// <paramref name="cancellationToken"/> was cancelled before execution started or before a stage began.
+    /// The pipeline does not return a partial result in this case.
+    /// </exception>
     public async Task<PipelineResult> ExecuteAsync(
         Chart chart,
         PipelineContext context,
@@ -78,6 +82,8 @@ public class ChartRenderingPipeline
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             _logger.LogInformation("Starting rendering pipeline for chart {ChartId}", chart.Id);
 
             // Execute before interceptors
@@ -97,8 +103,7 @@ public class ChartRenderingPipeline
             // Execute stages
             foreach (var stage in _stages)
             {
-                if (cancellationToken.IsCancellationRequested)
-                    break;
+                cancellationToken.ThrowIfCancellationRequested();
 
                 var stageStopwatch = Stopwatch.StartNew();
 
@@ -129,10 +134,22 @@ public class ChartRenderingPipeline
                     _logger.LogDebug("Stage {StageName} completed in {Duration}ms",
                         stage.Name, stageStopwatch.ElapsedMilliseconds);
                 }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    stageStopwatch.Stop();
+                    throw;
+                }
                 catch (Exception ex)
                 {
                     stageStopwatch.Stop();
                     _logger.LogError(ex, "Error in pipeline stage {StageName}", stage.Name);
+                    result.StageResults.Add(new StageExecutionResult
+                    {
+                        StageName = stage.Name,
+                        Success = false,
+                        Message = ex.Message,
+                        DurationMs = stageStopwatch.ElapsedMilliseconds
+                    });
                     result.Success = false;
                     result.ErrorMessage = ex.Message;
                     result.Exception = ex;
@@ -163,6 +180,11 @@ public class ChartRenderingPipeline
             }
 
             return result;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            stopwatch.Stop();
+            throw;
         }
         catch (Exception ex)
         {
