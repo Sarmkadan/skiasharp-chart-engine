@@ -35,4 +35,16 @@
     <Compile Include="../../Middleware/RateLimitingMiddleware.cs" Link="Middleware/RateLimitingMiddleware.cs" />
   </ItemGroup>
 
+  <!-- API/ is excluded from the library build; compile ExportController and its request/response types into the test assembly only -->
+  <ItemGroup>
+    <Compile Include="../../API/Controllers/ExportController.cs" Link="API/Controllers/ExportController.cs" />
+    <Compile Include="../../API/Requests/ChartRequests.cs" Link="API/Requests/ChartRequests.cs" />
+    <Compile Include="../../API/Responses/ApiResponse.cs" Link="API/Responses/ApiResponse.cs" />
+  </ItemGroup>
+
+  <!-- The library's GlobalUsings.cs does not reach the test project; the linked API files need ExportFormat/ChartType from Constants -->
+  <ItemGroup>
+    <Using Include="SkiaSharpChartEngine.Constants" />
+  </ItemGroup>
+
 </Project>

@@ -51,11 +51,11 @@ public class ExportController
                 return ApiResponse<byte[]>.NotFound($"Chart {request.ChartId} not found");
 
             var result = await _chartEngine.RenderChartAsync(chart, cancellationToken);
-            if (!result.IsSuccess || result.ImageData == null)
+            if (!result.Success || result.ImageData == null)
                 return ApiResponse<byte[]>.InternalError("Failed to render chart");
 
             _logger.LogInformation("Chart {ChartId} rendered successfully", request.ChartId);
-            return ApiResponse<byte[]>.Success(result.ImageData);
+            return ApiResponse<byte[]>.Ok(result.ImageData);
         }
         catch (Exception ex)
         {
@@ -79,6 +79,7 @@ public class ExportController
 
             var renderSettings = request.RenderSettings ?? new RenderChartRequest
             {
+                ChartId = string.Empty,
                 Width = 800,
                 Height = 600,
                 Dpi = 96f
@@ -110,7 +111,7 @@ public class ExportController
                     }
 
                     var renderResult = await _chartEngine.RenderChartAsync(chart, cancellationToken);
-                    if (renderResult.IsSuccess)
+                    if (renderResult.Success)
                     {
                         result.SuccessfulRenders++;
                         result.RenderResults.Add(new IndividualRenderResult
@@ -147,7 +148,7 @@ public class ExportController
             _logger.LogInformation("Batch render completed: {Success}/{Total} successful",
                 result.SuccessfulRenders, result.TotalCharts);
 
-            return ApiResponse<BatchExportResult>.Success(result);
+            return ApiResponse<BatchExportResult>.Ok(result);
         }
         catch (Exception ex)
         {
@@ -173,7 +174,7 @@ public class ExportController
                 })
                 .ToList();
 
-            return ApiResponse<List<ExportFormatInfo>>.Success(formats);
+            return ApiResponse<List<ExportFormatInfo>>.Ok(formats);
         }
         catch (Exception ex)
         {
@@ -205,7 +206,7 @@ public class ExportController
             var svgExportOptions = new ExportOptions(
                 Guid.NewGuid().ToString("N"),
                 ExportFormat.SVG,
-                request.Dpi > 0 ? request.Dpi : 96,
+                (int)(request.Dpi > 0 ? request.Dpi : 96),
                 1.0f
             )
             {
@@ -215,14 +216,14 @@ public class ExportController
             svgPath = svgExportOptions.GetFullPath();
 
             var svgResult = await _chartEngine.ExportChartAsync(chart, svgExportOptions, cancellationToken);
-            if (!svgResult.IsSuccess || svgResult.OutputPath == null)
+            if (!svgResult.Success || svgResult.OutputPath == null)
                 return ApiResponse<string>.InternalError("Failed to export SVG");
 
             // Read the SVG file content
             var svgContent = await File.ReadAllTextAsync(svgResult.OutputPath, cancellationToken);
 
             _logger.LogInformation("Chart {ChartId} exported as SVG successfully", request.ChartId);
-            return ApiResponse<string>.Success(svgContent);
+            return ApiResponse<string>.Ok(svgContent);
         }
         catch (Exception ex)
         {
